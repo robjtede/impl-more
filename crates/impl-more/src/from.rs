@@ -32,6 +32,36 @@
 /// let value = Array::from([1, 2, 3]);
 /// assert_eq!(value.0, [1, 2, 3]);
 /// ```
+///
+/// Append `in Wrapper` after the destination type or field name to call
+/// `Wrapper::new(input)`. Use a type in scope or a qualified path.
+/// ```
+/// struct Message(Box<String>);
+/// impl_more::impl_from!(String => Message in Box);
+///
+/// assert_eq!(*Message::from(String::from("hello")).0, "hello");
+///
+/// struct Batch<T, const N: usize> { items: Box<[T; N]> }
+/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : items in Box);
+///
+/// assert_eq!(*Batch::from([1, 2, 3]).items, [1, 2, 3]);
+/// ```
+///
+/// The wrapper can also be a user-defined type:
+/// ```
+/// struct Label(String);
+///
+/// impl Label {
+///     fn new(input: &str) -> Self {
+///         Self(input.to_owned())
+///     }
+/// }
+///
+/// struct Message { label: Label }
+/// impl_more::impl_from!(&str => Message : label in Label);
+///
+/// assert_eq!(Message::from("hello").label.0, "hello");
+/// ```
 #[macro_export]
 macro_rules! impl_from {
     (<$($generic:ident),+> in $($rest:tt)+) => {
@@ -46,37 +76,54 @@ macro_rules! impl_from {
         $crate::__impl_more_parse_generics!(@parse impl_from [] [] $generic, $($rest)+);
     };
 
-    (@impl [$($generic:tt)+] $from:ty => $this:ty $(,)?) => {
-        impl <$($generic)+> ::core::convert::From<$from> for $this {
+    (@impl [$($generic:tt)*] $from:ty => $this:ty $(,)?) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(from: $from) -> Self {
                 Self(from)
             }
         }
     };
 
-    (@impl [$($generic:tt)+] $from:ty => $this:ty : $field:ident $(,)?) => {
-        impl <$($generic)+> ::core::convert::From<$from> for $this {
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident in $($wrapper:tt)+) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $this : $field in $($wrapper)+);
+    };
+
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident $(,)?) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(from: $from) -> Self {
                 Self { $field: from }
             }
         }
     };
 
-    ($from:ty => $this:ty $(,)?) => {
-        impl ::core::convert::From<$from> for $this {
-            fn from(from: $from) -> Self {
-                Self(from)
+    // A type fragment cannot be followed by `in`. Collect the tuple struct type first.
+    (@impl [$($generic:tt)*] $from:ty => $($target:tt)+) => {
+        $crate::impl_from!(@tuple [$($generic)*] [$from] [] $($target)+);
+    };
+
+    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)+] in $($wrapper:tt)+) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $($this)+ : 0 in $($wrapper)+);
+    };
+
+    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)*] $next:tt $($rest:tt)+) => {
+        $crate::impl_from!(@tuple [$($generic)*] [$from] [$($this)* $next] $($rest)+);
+    };
+
+    (@wrap [$($generic:tt)*] $from:ty => $this:ty : $field:tt in $($wrapper:tt)+) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
+            fn from(value: $from) -> Self {
+                Self { $field: $crate::impl_from!(@new value; $($wrapper)+) }
             }
         }
     };
 
+    // Use expression paths so Rust can infer generic arguments in calls such as Box::new.
+    (@new $value:ident; $($segment:ident)::+ $(,)?) => { $($segment)::+::new($value) };
+    (@new $value:ident; ::$($segment:ident)::+ $(,)?) => { ::$($segment)::+::new($value) };
+    (@new $value:ident; $wrapper:ty $(,)?) => { <$wrapper>::new($value) };
 
-    ($from:ty => $this:ty : $field:ident $(,)?) => {
-        impl ::core::convert::From<$from> for $this {
-            fn from(from: $from) -> Self {
-                Self { $field : from }
-            }
-        }
+    ($from:ty => $($target:tt)+) => {
+        $crate::impl_from!(@impl [] $from => $($target)+);
     };
 }
 
@@ -216,6 +263,29 @@ mod tests {
     #![allow(clippy::from_over_into)]
 
     use alloc::rc::Rc;
+
+    #[test]
+    fn reference_counted_fields() {
+        struct Local {
+            rc: Rc<u32>,
+        }
+        impl_from!(u32 => Local : rc in Rc);
+        impl_from!(Rc<u32> => Local : rc);
+
+        struct Shared(alloc::sync::Arc<u32>);
+        impl_from!(u32 => Shared in alloc::sync::Arc);
+
+        struct Named {
+            arc: u32,
+        }
+        impl_from!(u32 => Named : arc);
+
+        let local = Local::from(42).rc;
+        assert_eq!(*local, 42);
+        assert!(Rc::ptr_eq(&local, &Local::from(local.clone()).rc));
+        assert_eq!(*Shared::from(7).0, 7);
+        assert_eq!(Named::from(9).arc, 9);
+    }
 
     #[test]
     fn newtype() {

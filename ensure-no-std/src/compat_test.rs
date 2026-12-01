@@ -27,8 +27,13 @@ impl_more::forward_debug!(<T, const N: usize> in Array<T, N>);
 
 struct BoxArray<T, const N: usize>(Box<[T; N]>);
 
+impl_more::impl_from!(<T, const N: usize> in [T; N] => BoxArray<T, N> in Box);
 impl_more::forward_deref_and_mut!(<T, const N: usize> in BoxArray<T, N> => [T; N]);
 impl_more::forward_as_ref_and_mut!(<T, const N: usize> in BoxArray<T, N> => [T; N]);
+
+struct Local<T>(alloc::rc::Rc<T>);
+
+impl_more::impl_from!(<T> in T => Local<T> in alloc::rc::Rc);
 
 struct Buffer<const COUNT: usize> {
     items: [u8; COUNT],
