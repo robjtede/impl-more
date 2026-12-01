@@ -64,7 +64,7 @@ jobs:
         wait: rust
 
       - name: Install just, nextest, cargo-ci-cache-clean
-        uses: taiki-e/install-action@v2.90.3
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: just,nextest,cargo-ci-cache-clean
 
