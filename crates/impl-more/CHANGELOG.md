@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `in box`, `in rc`, and `in arc` to `impl_from!` to wrap the input in a `Box`, `Rc`, or `Arc`. Place the modifier after the destination type or field name.
+- Add `in Wrapper` to `impl_from!` to call `Wrapper::new(input)` for a tuple or named field. This supports `Box`, `Rc`, `Arc`, and user-defined types.
 
 ## 0.3.10
 

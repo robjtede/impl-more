@@ -33,33 +33,34 @@
 /// assert_eq!(value.0, [1, 2, 3]);
 /// ```
 ///
-/// Append `in box` after the destination type or field name to box the input.
-/// This form requires `alloc`.
+/// Append `in Wrapper` after the destination type or field name to call
+/// `Wrapper::new(input)`. Use a type in scope or a qualified path.
 /// ```
 /// struct Message(Box<String>);
-/// impl_more::impl_from!(String => Message in box);
+/// impl_more::impl_from!(String => Message in Box);
 ///
 /// assert_eq!(*Message::from(String::from("hello")).0, "hello");
 ///
 /// struct Batch<T, const N: usize> { items: Box<[T; N]> }
-/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : items in box);
+/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : items in Box);
 ///
 /// assert_eq!(*Batch::from([1, 2, 3]).items, [1, 2, 3]);
 /// ```
 ///
-/// Append `in rc` or `in arc` to wrap the input in an `Rc` or `Arc`. Both
-/// require `alloc`. `Arc` also requires a target with pointer-width atomic operations.
+/// The wrapper can also be a user-defined type:
 /// ```
-/// use std::{rc::Rc, sync::Arc};
+/// struct Label(String);
 ///
-/// struct Local<T>(Rc<T>);
-/// impl_more::impl_from!(<T> in T => Local<T> in rc);
+/// impl Label {
+///     fn new(input: &str) -> Self {
+///         Self(input.to_owned())
+///     }
+/// }
 ///
-/// struct Shared<T> { value: Arc<T> }
-/// impl_more::impl_from!(<T> in T => Shared<T> : value in arc);
+/// struct Message { label: Label }
+/// impl_more::impl_from!(&str => Message : label in Label);
 ///
-/// assert_eq!(*Local::from(7).0, 7);
-/// assert_eq!(*Shared::from(9).value, 9);
+/// assert_eq!(Message::from("hello").label.0, "hello");
 /// ```
 #[macro_export]
 macro_rules! impl_from {
@@ -83,8 +84,8 @@ macro_rules! impl_from {
         }
     };
 
-    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident in $wrapper:ident $(,)?) => {
-        $crate::impl_from!(@wrap [$($generic)*] $from => $this : $field in $wrapper);
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident in $($wrapper:tt)+) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $this : $field in $($wrapper)+);
     };
 
     (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident $(,)?) => {
@@ -100,27 +101,26 @@ macro_rules! impl_from {
         $crate::impl_from!(@tuple [$($generic)*] [$from] [] $($target)+);
     };
 
-    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)+] in $wrapper:ident $(,)?) => {
-        $crate::impl_from!(@wrap [$($generic)*] $from => $($this)+ : 0 in $wrapper);
+    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)+] in $($wrapper:tt)+) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $($this)+ : 0 in $($wrapper)+);
     };
 
     (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)*] $next:tt $($rest:tt)+) => {
         $crate::impl_from!(@tuple [$($generic)*] [$from] [$($this)* $next] $($rest)+);
     };
 
-    (@wrap [$($generic:tt)*] $from:ty => $this:ty : $field:tt in $wrapper:ident) => {
+    (@wrap [$($generic:tt)*] $from:ty => $this:ty : $field:tt in $($wrapper:tt)+) => {
         impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(value: $from) -> Self {
-                extern crate alloc;
-
-                Self { $field: $crate::impl_from!(@new $wrapper value) }
+                Self { $field: $crate::impl_from!(@new value; $($wrapper)+) }
             }
         }
     };
 
-    (@new box $value:ident) => { alloc::boxed::Box::new($value) };
-    (@new rc $value:ident) => { alloc::rc::Rc::new($value) };
-    (@new arc $value:ident) => { alloc::sync::Arc::new($value) };
+    // Use expression paths so Rust can infer generic arguments in calls such as Box::new.
+    (@new $value:ident; $($segment:ident)::+ $(,)?) => { $($segment)::+::new($value) };
+    (@new $value:ident; ::$($segment:ident)::+ $(,)?) => { ::$($segment)::+::new($value) };
+    (@new $value:ident; $wrapper:ty $(,)?) => { <$wrapper>::new($value) };
 
     ($from:ty => $($target:tt)+) => {
         $crate::impl_from!(@impl [] $from => $($target)+);
@@ -269,11 +269,11 @@ mod tests {
         struct Local {
             rc: Rc<u32>,
         }
-        impl_from!(u32 => Local : rc in rc);
+        impl_from!(u32 => Local : rc in Rc);
         impl_from!(Rc<u32> => Local : rc);
 
         struct Shared(alloc::sync::Arc<u32>);
-        impl_from!(u32 => Shared in arc);
+        impl_from!(u32 => Shared in alloc::sync::Arc);
 
         struct Named {
             arc: u32,
