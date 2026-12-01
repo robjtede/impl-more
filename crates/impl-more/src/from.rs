@@ -32,6 +32,20 @@
 /// let value = Array::from([1, 2, 3]);
 /// assert_eq!(value.0, [1, 2, 3]);
 /// ```
+///
+/// Use `: box` to box the input for a tuple struct, or `: box field` for a named field.
+/// This form requires `alloc`.
+/// ```
+/// struct Message(Box<String>);
+/// impl_more::impl_from!(String => Message : box);
+///
+/// assert_eq!(*Message::from(String::from("hello")).0, "hello");
+///
+/// struct Batch<T, const N: usize> { items: Box<[T; N]> }
+/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : box items);
+///
+/// assert_eq!(*Batch::from([1, 2, 3]).items, [1, 2, 3]);
+/// ```
 #[macro_export]
 macro_rules! impl_from {
     (<$($generic:ident),+> in $($rest:tt)+) => {
@@ -46,37 +60,42 @@ macro_rules! impl_from {
         $crate::__impl_more_parse_generics!(@parse impl_from [] [] $generic, $($rest)+);
     };
 
-    (@impl [$($generic:tt)+] $from:ty => $this:ty $(,)?) => {
-        impl <$($generic)+> ::core::convert::From<$from> for $this {
+    (@impl [$($generic:tt)*] $from:ty => $this:ty $(,)?) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(from: $from) -> Self {
                 Self(from)
             }
         }
     };
 
-    (@impl [$($generic:tt)+] $from:ty => $this:ty : $field:ident $(,)?) => {
-        impl <$($generic)+> ::core::convert::From<$from> for $this {
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : box $(,)?) => {
+        $crate::impl_from!(@boxed [$($generic)*] $from => $this : 0);
+    };
+
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : box $field:ident $(,)?) => {
+        $crate::impl_from!(@boxed [$($generic)*] $from => $this : $field);
+    };
+
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident $(,)?) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(from: $from) -> Self {
                 Self { $field: from }
             }
         }
     };
 
-    ($from:ty => $this:ty $(,)?) => {
-        impl ::core::convert::From<$from> for $this {
-            fn from(from: $from) -> Self {
-                Self(from)
+    (@boxed [$($generic:tt)*] $from:ty => $this:ty : $field:tt) => {
+        impl <$($generic)*> ::core::convert::From<$from> for $this {
+            fn from(value: $from) -> Self {
+                extern crate alloc;
+
+                Self { $field: alloc::boxed::Box::new(value) }
             }
         }
     };
 
-
-    ($from:ty => $this:ty : $field:ident $(,)?) => {
-        impl ::core::convert::From<$from> for $this {
-            fn from(from: $from) -> Self {
-                Self { $field : from }
-            }
-        }
+    ($from:ty => $($target:tt)+) => {
+        $crate::impl_from!(@impl [] $from => $($target)+);
     };
 }
 
