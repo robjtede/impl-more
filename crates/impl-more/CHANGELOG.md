@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.11
+
 - Add `in Wrapper` to `impl_from!` to call `Wrapper::new(input)` for a tuple or named field. This supports `Box`, `Rc`, `Arc`, and user-defined types.
 
 ## 0.3.10
