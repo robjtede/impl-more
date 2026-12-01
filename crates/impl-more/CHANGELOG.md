@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `: box` to `impl_from!` to box the input for a tuple struct. Use `: box field` for a named field.
+- Add `in box`, `in rc`, and `in arc` to `impl_from!` to wrap the input in a `Box`, `Rc`, or `Arc`. Place the modifier after the destination type or field name.
 
 ## 0.3.10
 

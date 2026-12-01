@@ -33,18 +33,33 @@
 /// assert_eq!(value.0, [1, 2, 3]);
 /// ```
 ///
-/// Use `: box` to box the input for a tuple struct, or `: box field` for a named field.
+/// Append `in box` after the destination type or field name to box the input.
 /// This form requires `alloc`.
 /// ```
 /// struct Message(Box<String>);
-/// impl_more::impl_from!(String => Message : box);
+/// impl_more::impl_from!(String => Message in box);
 ///
 /// assert_eq!(*Message::from(String::from("hello")).0, "hello");
 ///
 /// struct Batch<T, const N: usize> { items: Box<[T; N]> }
-/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : box items);
+/// impl_more::impl_from!(<T, const N: usize> in [T; N] => Batch<T, N> : items in box);
 ///
 /// assert_eq!(*Batch::from([1, 2, 3]).items, [1, 2, 3]);
+/// ```
+///
+/// Append `in rc` or `in arc` to wrap the input in an `Rc` or `Arc`. Both
+/// require `alloc`. `Arc` also requires a target with pointer-width atomic operations.
+/// ```
+/// use std::{rc::Rc, sync::Arc};
+///
+/// struct Local<T>(Rc<T>);
+/// impl_more::impl_from!(<T> in T => Local<T> in rc);
+///
+/// struct Shared<T> { value: Arc<T> }
+/// impl_more::impl_from!(<T> in T => Shared<T> : value in arc);
+///
+/// assert_eq!(*Local::from(7).0, 7);
+/// assert_eq!(*Shared::from(9).value, 9);
 /// ```
 #[macro_export]
 macro_rules! impl_from {
@@ -68,12 +83,8 @@ macro_rules! impl_from {
         }
     };
 
-    (@impl [$($generic:tt)*] $from:ty => $this:ty : box $(,)?) => {
-        $crate::impl_from!(@boxed [$($generic)*] $from => $this : 0);
-    };
-
-    (@impl [$($generic:tt)*] $from:ty => $this:ty : box $field:ident $(,)?) => {
-        $crate::impl_from!(@boxed [$($generic)*] $from => $this : $field);
+    (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident in $wrapper:ident $(,)?) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $this : $field in $wrapper);
     };
 
     (@impl [$($generic:tt)*] $from:ty => $this:ty : $field:ident $(,)?) => {
@@ -84,15 +95,32 @@ macro_rules! impl_from {
         }
     };
 
-    (@boxed [$($generic:tt)*] $from:ty => $this:ty : $field:tt) => {
+    // A type fragment cannot be followed by `in`. Collect the tuple struct type first.
+    (@impl [$($generic:tt)*] $from:ty => $($target:tt)+) => {
+        $crate::impl_from!(@tuple [$($generic)*] [$from] [] $($target)+);
+    };
+
+    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)+] in $wrapper:ident $(,)?) => {
+        $crate::impl_from!(@wrap [$($generic)*] $from => $($this)+ : 0 in $wrapper);
+    };
+
+    (@tuple [$($generic:tt)*] [$from:ty] [$($this:tt)*] $next:tt $($rest:tt)+) => {
+        $crate::impl_from!(@tuple [$($generic)*] [$from] [$($this)* $next] $($rest)+);
+    };
+
+    (@wrap [$($generic:tt)*] $from:ty => $this:ty : $field:tt in $wrapper:ident) => {
         impl <$($generic)*> ::core::convert::From<$from> for $this {
             fn from(value: $from) -> Self {
                 extern crate alloc;
 
-                Self { $field: alloc::boxed::Box::new(value) }
+                Self { $field: $crate::impl_from!(@new $wrapper value) }
             }
         }
     };
+
+    (@new box $value:ident) => { alloc::boxed::Box::new($value) };
+    (@new rc $value:ident) => { alloc::rc::Rc::new($value) };
+    (@new arc $value:ident) => { alloc::sync::Arc::new($value) };
 
     ($from:ty => $($target:tt)+) => {
         $crate::impl_from!(@impl [] $from => $($target)+);
@@ -235,6 +263,29 @@ mod tests {
     #![allow(clippy::from_over_into)]
 
     use alloc::rc::Rc;
+
+    #[test]
+    fn reference_counted_fields() {
+        struct Local {
+            rc: Rc<u32>,
+        }
+        impl_from!(u32 => Local : rc in rc);
+        impl_from!(Rc<u32> => Local : rc);
+
+        struct Shared(alloc::sync::Arc<u32>);
+        impl_from!(u32 => Shared in arc);
+
+        struct Named {
+            arc: u32,
+        }
+        impl_from!(u32 => Named : arc);
+
+        let local = Local::from(42).rc;
+        assert_eq!(*local, 42);
+        assert!(Rc::ptr_eq(&local, &Local::from(local.clone()).rc));
+        assert_eq!(*Shared::from(7).0, 7);
+        assert_eq!(Named::from(9).arc, 9);
+    }
 
     #[test]
     fn newtype() {
