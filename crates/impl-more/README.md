@@ -43,6 +43,13 @@ impl_more::forward_from_str!(MyNewTypeStruct => String);
 
 struct Items<T>(Vec<T>);
 
+impl<T> Items<T> {
+    fn new() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl_more::impl_default_by_new!(<T> in Items<T>);
 impl_more::forward_into_iterator!(<T> in Items<T> => Vec<T>; owned, ref, ref_mut);
 impl_more::forward_from_iterator!(<T> in Items<T> => Vec<T>);
 impl_more::forward_extend!(<T> in Items<T> => Vec<T>);
