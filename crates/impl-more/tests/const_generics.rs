@@ -1,6 +1,23 @@
 //! Tests for const parameters in trait implementation macros.
 
 #[test]
+fn default_by_new_without_default_bound() {
+    struct Batch<T, const N: usize>(Vec<T>);
+
+    impl<T, const N: usize> Batch<T, N> {
+        fn new() -> Self {
+            Self(Vec::with_capacity(N))
+        }
+    }
+
+    impl_more::impl_default_by_new!(<T, const N: usize,> in Batch<T, N>,);
+
+    let batch = Batch::<core::num::NonZeroU8, 4>::default();
+
+    assert!(batch.0.capacity() >= 4);
+}
+
+#[test]
 fn direct_array_references() {
     struct Array<T, const N: usize = 3>([T; N]);
 

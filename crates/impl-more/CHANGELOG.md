@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `impl_default_by_new!` to implement `Default` by calling `Self::new()`.
+
 ## 0.3.11
 
 - Add `in Wrapper` to `impl_from!` to call `Wrapper::new(input)` for a tuple or named field. This supports `Box`, `Rc`, `Arc`, and user-defined types.

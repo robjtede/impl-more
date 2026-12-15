@@ -28,6 +28,13 @@
 //!
 //! struct Items<T>(Vec<T>);
 //!
+//! impl<T> Items<T> {
+//!     fn new() -> Self {
+//!         Self(Vec::new())
+//!     }
+//! }
+//!
+//! impl_more::impl_default_by_new!(<T> in Items<T>);
 //! impl_more::forward_into_iterator!(<T> in Items<T> => Vec<T>; owned, ref, ref_mut);
 //! impl_more::forward_from_iterator!(<T> in Items<T> => Vec<T>);
 //! impl_more::forward_extend!(<T> in Items<T> => Vec<T>);
@@ -121,6 +128,8 @@ extern crate std;
 
 #[macro_use]
 mod as_ref;
+#[macro_use]
+mod default;
 #[macro_use]
 mod deref;
 #[macro_use]

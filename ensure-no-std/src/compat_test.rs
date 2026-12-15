@@ -88,6 +88,13 @@ impl_more::forward_from_str!(<T> in Baz<T> => inner: T);
 #[derive(Debug, Clone)]
 struct Qux<T>(Vec<T>);
 
+impl<T> Qux<T> {
+    fn new() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl_more::impl_default_by_new!(<T> in Qux<T>);
 impl_more::forward_as_ref_and_mut!(<T> in Qux<T> => [T]);
 
 #[derive(Debug)]
