@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.12
+
 - Add `impl_default_by_new!` to implement `Default` by calling `Self::new()`.
 
 ## 0.3.11
