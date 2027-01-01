@@ -45,7 +45,7 @@ jobs:
       - name: Install Rust (${{ matrix.toolchain.name }})
         id: rust
         background: true
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           toolchain: ${{ matrix.toolchain.version }}
           target: thumbv6m-none-eabi
